@@ -1,0 +1,115 @@
+// Expense Tracker Database Schema
+// Built with Prisma ORM for PostgreSQL
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id        String   @id @default(cuid())
+  email     String   @unique
+  password  String
+  name      String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  expenses       Expense[]
+  categories     Category[]
+  bankStatements BankStatement[]
+
+  @@map("users")
+}
+
+model Category {
+  id          String  @id @default(cuid())
+  name        String
+  description String?
+  color       String? @default("#3B82F6")
+  icon        String? @default("category")
+  isDefault   Boolean @default(false)
+  userId      String
+
+  user     User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expenses Expense[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([name, userId])
+  @@map("categories")
+}
+
+model Expense {
+  id          String      @id @default(cuid())
+  amount      Decimal     @db.Decimal(10, 2)
+  description String
+  date        DateTime
+  type        ExpenseType @default(EXPENSE)
+  userId      String
+  categoryId  String
+
+  user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  category Category @relation(fields: [categoryId], references: [id])
+
+  // Bank statement reference if expense was imported
+  bankStatementId String?
+  bankStatement   BankStatement? @relation(fields: [bankStatementId], references: [id])
+
+  // Duplicate detection fields
+  bankTransactionId String? // Original transaction ID from bank
+  checksum          String? // Hash for duplicate detection
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([userId, date])
+  @@index([categoryId])
+  @@index([bankTransactionId])
+  @@index([checksum])
+  @@map("expenses")
+}
+
+model BankStatement {
+  id       String @id @default(cuid())
+  filename String
+  fileSize Int
+  mimeType String
+  userId   String
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  // Processing status
+  status       ProcessingStatus @default(PENDING)
+  processedAt  DateTime?
+  errorMessage String?
+
+  // Extracted data summary
+  totalTransactions Int     @default(0)
+  importedCount     Int     @default(0)
+  duplicateCount    Int     @default(0)
+  errorCount        Int     @default(0)
+
+  expenses Expense[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@map("bank_statements")
+}
+
+enum ExpenseType {
+  EXPENSE
+  INCOME
+}
+
+enum ProcessingStatus {
+  PENDING
+  PROCESSING
+  COMPLETED
+  FAILED
+}
